@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>التزاماتي</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<meta name="claude:search" content="التزاماتي: تطبيق عربي لتسجيل الراتب والالتزامات الثابتة والمؤقتة وتسديدها شهرياً. Monthly bills and debts tracker.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:light;--bg:#eef2f8;--card:#fff;--tx:#151a24;--mu:#667085;--ac:#2563c9;--pos:#197a45;--neg:#b63d32}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0c1018;--card:#1a2030;--tx:#eef1f8;--mu:#98a1b5;--ac:#6ea4ff;--pos:#57c98a;--neg:#f0857a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0c1018;--card:#1a2030;--tx:#eef1f8;--mu:#98a1b5;--ac:#6ea4ff;--pos:#57c98a;--neg:#f0857a}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--tx);font:16px/1.5 -apple-system,"SF Arabic",Tahoma,sans-serif}
+body::after{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(60% 40% at 90% 5%,#5ac8fa66,transparent),radial-gradient(70% 45% at 0% 45%,#af8cff55,transparent),radial-gradient(70% 45% at 80% 95%,#ff9ec455,transparent),var(--bg)}
+main{max-width:520px;margin:auto;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 30px)}
+.c,input,select,textarea,button,dialog{background:color-mix(in srgb,var(--card) 60%,transparent);border:1px solid color-mix(in srgb,var(--card) 70%,#8884);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);color:var(--tx);font:inherit}
+.c{border-radius:22px;padding:14px;margin-bottom:10px;box-shadow:0 8px 28px #0000000f;animation:in .35s ease}
+input,select,textarea{width:100%;min-width:0;padding:11px;border-radius:14px;margin:4px 0}
+button{border-radius:16px;min-height:44px;padding:8px 14px;color:var(--ac);transition:transform .2s}button:active{transform:scale(.95)}
+.p{width:100%;background:var(--ac);color:var(--card);font-weight:700;margin-top:8px}.d{color:var(--neg)}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0}
+.big{font-size:38px;font-weight:700}.mu{color:var(--mu)}.pos{color:var(--pos)}.neg{color:var(--neg)}.done{opacity:.7}
+dialog{border-radius:26px;width:min(92vw,400px);background:var(--card)}
+@keyframes in{from{opacity:0;transform:translateY(12px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><main><h1>التزاماتي</h1><input id="mo" type="month" aria-label="الشهر"><div id="v"></div>
+<h3>التزام جديد</h3><div class="c"><input id="n" placeholder="اسم الالتزام"><input id="a" inputmode="decimal" placeholder="المبلغ (د.ك)"><select id="ty" aria-label="النوع"><option value="1">ثابت، كل شهر</option><option value="0">مؤقت، مرة واحدة</option></select><button class="p" onclick="add()">إضافة</button></div>
+<h3>النسخة الاحتياطية</h3><div class="c"><button onclick="backup()">عرض النسخة لنسخها</button><textarea id="bk" rows="3" placeholder="للاستعادة: الصق النسخة هنا"></textarea><button onclick="restore()">استعادة</button></div></main><dialog id="dl"></dialog>
+<script>
+const $=s=>document.querySelector(s),KEY='iltizamati1';
+const fils=v=>{v=String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g,'.').trim();if(!/^\d{1,9}(\.\d{0,3})?$/.test(v))return NaN;const[a,b='']=v.split('.');return +a*1000+ +(b+'000').slice(0,3)};
+const kd=f=>(f<0?'-':'')+(Math.abs(f)/1000).toFixed(3);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const now=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})();
+let S={sal:{},items:[]},ok=true,month=now,yes;
+try{const x=localStorage.getItem(KEY);if(x)S=JSON.parse(x)}catch(e){ok=false}
+function save(){try{if(!ok)throw 0;localStorage.setItem(KEY,JSON.stringify(S))}catch(e){say('تعذّر الحفظ على هذا الجهاز.')}}
+const paidMonth=i=>Object.keys(i.paid)[0];
+const visible=(i,m)=>m in i.paid||(i.start<=m&&(!i.end||m<i.end)&&(i.fixed||!paidMonth(i)||m<paidMonth(i)));
+const salary=m=>{const k=Object.keys(S.sal).filter(x=>x<=m).sort().pop();return k?S.sal[k]:0};
+function totals(m){const l=S.items.filter(i=>visible(i,m));let all=0,paid=0;for(const i of l){const v=m in i.paid?i.paid[m]:i.amount;all+=v;if(m in i.paid)paid+=v}return{l,all,paid,left:all-paid,rest:salary(m)-all,sal:salary(m)}}
+const row=(a,b,c='')=>`<div class="r"><span>${a}</span><b class="${c}">${b}</b></div>`;
+function render(){$('#mo').value=month;const t=totals(month);
+$('#v').innerHTML=`<div class="c"><label>راتبي (د.ك)<input inputmode="decimal" placeholder="0.000" value="${t.sal?kd(t.sal):''}" onchange="setSal(this.value)"></label></div>
+<div class="c"><span class="mu">المطلوب سداده</span><div class="big">${kd(t.left)} <small>د.ك</small></div>${row('إجمالي الالتزامات',kd(t.all))}${row('تم تسديده',kd(t.paid),'pos')}${row('المتبقي من الراتب بعد الالتزامات',kd(t.rest),t.rest<0?'neg':'pos')}</div>`+
+(t.l.map((i,k)=>{const p=month in i.paid;return`<div class="c ${p?'done':''}">${row(`<b>${esc(i.name)}</b> <small class="mu">${i.fixed?'ثابت':'مؤقت'}</small>`,kd(p?i.paid[month]:i.amount))}<div class="r">${p?`<span class="pos">✓ مسدد</span><button onclick="pay('${i.id}')">تراجع</button>`:`<button class="p" onclick="pay('${i.id}')">تم التسديد</button>`}</div><div class="r"><button onclick="ed('${i.id}')">تعديل</button><button class="d" onclick="del('${i.id}')">حذف</button></div></div>`}).join('')||'<p class="mu">لا توجد التزامات في هذا الشهر. أضف أول التزام من الأسفل.</p>')}
+const get=id=>S.items.find(i=>i.id===id);
+function dialog(h){$('#dl').innerHTML=h;if(!$('#dl').open)$('#dl').showModal()}
+function say(m){dialog(`<p>${m}</p><button class="p" onclick="dl.close()">حسناً</button>`)}
+function ask(m,f){yes=f;dialog(`<p>${m}</p><button class="p" onclick="dl.close();yes()">تأكيد</button><button onclick="dl.close()">إلغاء</button>`)}
+function setSal(v){const f=v.trim()?fils(v):0;if(isNaN(f))say('اكتب مبلغاً صحيحاً.');else{S.sal[month]=f;save()}render()}
+function add(){const name=$('#n').value.trim(),amount=fils($('#a').value);if(!name||!(amount>0))return say('اكتب الاسم ومبلغاً أكبر من صفر.');S.items.push({id:'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name,amount,fixed:$('#ty').value==='1',start:month,paid:{}});$('#n').value=$('#a').value='';save();render()}
+function pay(id){const i=get(id);if(month in i.paid)delete i.paid[month];else i.paid[month]=i.amount;save();render()}
+function ed(id){const i=get(id);dialog(`<input id="en" value="${esc(i.name)}"><input id="ea" inputmode="decimal" value="${kd(i.amount)}"><select id="et"><option value="1">ثابت</option><option value="0" ${i.fixed?'':'selected'}>مؤقت</option></select><button class="p" onclick="keep('${id}')">حفظ</button><button onclick="dl.close()">إلغاء</button>`)}
+function keep(id){const i=get(id),name=$('#en').value.trim(),a=fils($('#ea').value),fixed=$('#et').value==='1';if(!name||!(a>0))return;if(!fixed&&Object.keys(i.paid).length>1){$('#dl').close();return say('هذا الالتزام مسدد في أكثر من شهر، فلا يمكن جعله مؤقتاً.')}i.name=name;i.amount=a;i.fixed=fixed;if(month in i.paid)i.paid[month]=a;$('#dl').close();save();render()}
+function del(id){const i=get(id);ask(`حذف «${esc(i.name)}» من هذا الشهر وما بعده؟ سداد الأشهر السابقة يبقى محفوظاً.`,()=>{i.end=month;delete i.paid[month];if(i.start>=month)S.items=S.items.filter(x=>x!==i);save();render()})}
+function backup(){dialog(`<textarea id="cp" rows="8" readonly>${esc(JSON.stringify(S))}</textarea><button class="p" onclick="cp.select();document.execCommand('copy');this.textContent='تم النسخ'">نسخ</button><button onclick="dl.close()">إغلاق</button>`)}
+function restore(){let d;try{d=JSON.parse($('#bk').value);if(!d.sal||!Array.isArray(d.items))throw 0}catch(e){return say('النسخة غير صالحة.')}ask('ستحل هذه النسخة محل البيانات الحالية.',()=>{S=d;ok=true;save();render()})}
+$('#mo').onchange=e=>{month=e.target.value||month;render()};
+render();
+if('serviceWorker'in navigator&&document.querySelector('link[rel=manifest]'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
